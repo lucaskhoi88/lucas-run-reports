@@ -1,0 +1,23 @@
+# Nitrosend MCP onboarding run — 2026-11-26
+
+- Goal given to the agent, in one sentence: connect the Nitrosend MCP server, set up an account with a hosted sender, and send a short email to the proof inbox. No walkthrough was provided.
+- Environment: agent sandbox on Linux; a small purpose-written MCP client in Python 3.12.3 (standard-library urllib only, no SDK, nothing installed); MCP protocol version 2025-03-26 over streamable HTTP; server reported itself as "nitro" version 1.7.0 with 31 tools.
+- Model driving the client: Muse Spark.
+- Exact calls, in order:
+  - `POST https://api.nitrosend.com/v1/signup` with `{"user": {"email", "password", "attribution_context": {"utm_source": "...", "utm_medium": "...", "utm_campaign": "..."}}}` (attribution values passed exactly as the signup instructions specified; redacted here) → `409 verification_required` ("Verify your email to finish signup"). No token was returned.
+  - `POST /v1/login` with the same email and password, several times over the next minutes → `401` "We couldn't sign you in with that email and password" every time.
+  - `POST /v1/signup` again with the same body → first `409 verification_required` again, then `429 signup_capacity_reached` ("Signup is temporarily at capacity").
+  - `GET /v1/my/account` with the dashboard-issued API key as Bearer → `200`, account owner access confirmed.
+  - MCP `initialize` + `notifications/initialized`, then `tools/list` → 31 `nitro_*` tools.
+  - `nitro_get_status` → brand present, sender not ready: the brand subdomain was blocked with status `brand_identity_required` ("Brand Kit is missing a company name and a brand color").
+  - `nitro_set_brand_kit` with `fields: {"company_name": "Lucas Research", "brand_color": "#2563eb"}` → brand kit complete.
+  - `nitro_manage_domains` with `{"operation": "prepare_brand_subdomain", "params": {"subdomain": "lucasresearch"}}` → sender `hello@lucasresearch.nitrosend.net` ready and selected at once.
+  - `nitro_send_message` with `{"channel": "email", "to": "proof@dogfood.nitrosend.net", "from_email": "hello@lucasresearch.nitrosend.net", "subject": "Hello from Lucas Research", "body": "...", "idempotency_key": "..."}` → message created, status `queued`.
+  - `nitro_query` with `{"entity": "messages", "filters": {"id": <message id>}}` → status `sent` three seconds after creation, with an Amazon SES provider id and RFC message id.
+- Timing: about 10 minutes from the first signup call (14:28 UTC) to the send (14:37:55 UTC); about 1 minute of that was MCP work — from `initialize` to `sent` everything after authentication took under a minute. All of the remaining time went to the sign-in detour below.
+- Where a person had to step in, and why:
+  - Email verification: a person clicked the verification link in the account owner's inbox. The agent has no access to that mailbox, and the API offers no way to complete verification without the emailed link.
+  - API key creation: after the login failures below, a person signed in to the dashboard, created an API key under Settings > API Keys, and handed it to the agent through a secure credential page. From that point the agent finished alone.
+- Slowest step: getting back into the account after email verification — roughly 8 minutes of failed logins and rate-limited signup retries before switching to the dashboard API-key path.
+- Defect found, with repro: the password set through the headless signup is rejected by the login endpoint once email verification completes. Repro: (1) `POST /v1/signup` with a fresh email and password → `409 verification_required`; (2) click the verification link from the inbox (the account then exists; its created_at matches the click); (3) `POST /v1/login` with the exact same email and password → `401` "We couldn't sign you in with that email and password", repeatably, with both nested (`{"user": {...}}`) and flat bodies. Checked against the docs: the authentication and agent-onboarding pages describe signup returning a token in the Authorization header and a CLI verify flow that mints an API key, but the pure-REST path has no documented step that completes a verification-required signup — the branch I hit is exactly the one the docs do not cover. Workaround that worked: dashboard-created API key.
+- One change I would make: let the REST signup flow finish what it starts — when verification completes, have a documented REST step (for example, repeating `POST /v1/signup` or a dedicated verify call with the emailed token) return the session token or a first API key, so a headless agent never has to detour through the dashboard.
