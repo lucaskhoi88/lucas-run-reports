@@ -1,0 +1,7 @@
+# Nameclick extension — hands-on test report
+
+Tested the Nameclick extension (Chrome Web Store ID `hnknkbjoidfdjocmdjjfchiggmgmcojl`, v0.2.1) with a genuine store install, then ran a real lookup from the extension on a public GitHub profile.
+
+- **Install:** Installed from the official Chrome Web Store listing in Brave. The install went through the store's own flow (no sideload or unpacked build); afterwards the listing's button reads "Remove from Brave", and the extension reports install type "normal" with its service worker running under the exact store ID.
+- **Lookup:** Signed in with Google from the extension (free account), opened the GitHub profile of Amjad Masad (amasad, CEO of Replit) and ran "Find email for this profile" from the extension panel. The result card matched the profile owner — Amjad Masad, CEO of Replit, LinkedIn in/amjadmasad — and returned a verified work email, amjad@repl.it (status Verified; the address was first found by the service on 4 Nov 2026). One lookup credit was used (3 → 2 left today).
+- **Observation:** The enrichment agrees with his public profile: role history (Founding Engineer at Codecademy, Software Engineer at Facebook, now CEO of Replit since 2016) and the San Francisco location match what his GitHub profile shows (Replit, Bay Area, CA). One quirk: right after the lookup completes, the panel closes back to its start screen — the found person reopens for free from the panel's saved results rather than staying on screen.
